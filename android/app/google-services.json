@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1028328137902",
+    "project_id": "taskmate-e517f",
+    "storage_bucket": "taskmate-e517f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1028328137902:android:854fd16ea3dbbcf1b2b93f",
+        "android_client_info": {
+          "package_name": "com.example.taskmate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCV95EShfHLn_CdtlHq440Sz4LpMUcq_B4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

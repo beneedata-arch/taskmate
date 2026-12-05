@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskmate/models/task_item.dart';
 
@@ -11,7 +12,7 @@ void main() {
         'description': 'Chapter 1-3',
         'subject': 'Mobile Programming',
         'category': 'Project',
-        'dueDate': due,
+        'dueDate': Timestamp.fromDate(due),
         'isCompleted': true,
         'attachmentUrl': 'https://example.com/file.pdf',
         'attachmentPath': 'attachments/u1/abc/file.pdf',
@@ -49,7 +50,7 @@ void main() {
 
       expect(map['userId'], 'u1');
       expect(map['title'], 'Quiz 2');
-      expect(map['dueDate'], due.toIso8601String());
+      expect(map['dueDate'], Timestamp.fromDate(due));
       expect(map['isCompleted'], false);
       expect(map['reminderSent'], false);
     });

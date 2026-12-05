@@ -36,7 +36,11 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _loading = true);
     try {
-      await _auth.signIn(email: _emailCtrl.text, password: _passwordCtrl.text);
+      await _auth.signIn(
+        email: _emailCtrl.text,
+        password: _passwordCtrl.text,
+        keepSynced: _keepSynced,
+      );
       // AuthGate handles switching to home screen.
     } catch (e) {
       showMessage(AuthService.friendlyError(e));
@@ -219,7 +223,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             textInputAction: TextInputAction.next,
                             style: GoogleFonts.plusJakartaSans(fontSize: 14),
                             decoration: const InputDecoration(
-                              hintText: 'student@university.edu',
+                              hintText: 'Enter your email address',
                               prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
                             ),
                             validator: (value) {
@@ -358,66 +362,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                             ),
                           ),
-                          const SizedBox(height: 16),
-
-                          // Campus quick access divider
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Divider(color: TaskMateColors.surfaceContainer),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                child: Text(
-                                  'OR QUICK ACCESS',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.6,
-                                    color: TaskMateColors.outline,
-                                  ),
-                                ),
-                              ),
-                              const Expanded(
-                                child: Divider(color: TaskMateColors.surfaceContainer),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // University Portal button
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: TaskMateColors.surfaceLow,
-                              side: BorderSide.none,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.account_balance_outlined,
-                              size: 18,
-                              color: TaskMateColors.secondary,
-                            ),
-                            label: Text(
-                              'Sign in with University Portal',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: TaskMateColors.onSurface,
-                              ),
-                            ),
-                            onPressed: () {
-                              showMessage('Campus Portal SSO is connected with your institution.');
-                            },
-                          ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    // Student account notice
+                    // Firebase notice
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -428,7 +378,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'TaskMate Student Workspace',
+                          'Secured with Firebase Authentication',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             color: TaskMateColors.onSurfaceVariant,

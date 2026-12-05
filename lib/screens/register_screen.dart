@@ -255,7 +255,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             textInputAction: TextInputAction.next,
                             style: GoogleFonts.plusJakartaSans(fontSize: 14),
                             decoration: const InputDecoration(
-                              hintText: 'Alex Student',
+                              hintText: 'Enter your full name',
                               prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
                             ),
                             validator: (v) {
@@ -307,7 +307,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             textInputAction: TextInputAction.next,
                             style: GoogleFonts.plusJakartaSans(fontSize: 14),
                             decoration: InputDecoration(
-                              hintText: 'name@university.edu',
+                              hintText: 'Enter your email address',
                               prefixIcon: const Icon(Icons.school_outlined, size: 20),
                               suffixIcon: _isEduEmail
                                   ? const Icon(
@@ -567,7 +567,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Secured Student Account',
+                                  'Secured via Firebase Auth Provider',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,

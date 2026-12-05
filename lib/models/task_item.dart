@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 /// One academic task (assignment, project, quiz, ...) owned by a student.
 class TaskItem {
   const TaskItem({
@@ -44,13 +46,7 @@ class TaskItem {
   }
 
   factory TaskItem.fromMap(String id, Map<String, dynamic> data) {
-    DateTime? toDate(dynamic value) {
-      if (value is DateTime) return value;
-      if (value is String) return DateTime.tryParse(value);
-      if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
-      return null;
-    }
-
+    DateTime? toDate(dynamic value) => value is Timestamp ? value.toDate() : null;
     final completed = data['isCompleted'] == true;
     final statusStr = data['status']?.toString() ?? (completed ? 'Completed' : 'Pending');
 
@@ -72,41 +68,13 @@ class TaskItem {
     );
   }
 
-  TaskItem copyWith({
-    String? id,
-    String? userId,
-    String? title,
-    String? description,
-    String? subject,
-    String? category,
-    String? status,
-    DateTime? dueDate,
-    bool? isCompleted,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    String? attachmentUrl,
-    String? attachmentPath,
-    String? attachmentName,
-  }) {
-    return TaskItem(
-      id: id ?? this.id,
-      userId: userId ?? this.userId,
-      title: title ?? this.title,
-      description: description ?? this.description,
-      subject: subject ?? this.subject,
-      category: category ?? this.category,
-      status: status ?? this.status,
-      dueDate: dueDate ?? this.dueDate,
-      isCompleted: isCompleted ?? this.isCompleted,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      attachmentUrl: attachmentUrl ?? this.attachmentUrl,
-      attachmentPath: attachmentPath ?? this.attachmentPath,
-      attachmentName: attachmentName ?? this.attachmentName,
-    );
+  factory TaskItem.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    return TaskItem.fromMap(doc.id, doc.data() ?? <String, dynamic>{});
   }
 
-  Map<String, dynamic> toMap() {
+  /// Fields written by the app. Timestamps (createdAt/updatedAt) are added by
+  /// the service using server time.
+  Map<String, dynamic> toFirestore() {
     return {
       'userId': userId,
       'title': title,
@@ -114,14 +82,14 @@ class TaskItem {
       'subject': subject,
       'category': category,
       'status': isCompleted ? 'Completed' : status,
-      'dueDate': dueDate.toIso8601String(),
+      'dueDate': Timestamp.fromDate(dueDate),
       'isCompleted': isCompleted,
       'attachmentUrl': attachmentUrl,
       'attachmentPath': attachmentPath,
       'attachmentName': attachmentName,
+      // Reset whenever a task is created/edited so the optional Cloud
+      // Function can send a reminder for the (new) due date.
       'reminderSent': false,
     };
   }
-
-  Map<String, dynamic> toFirestore() => toMap();
 }

@@ -1,12 +1,14 @@
 import 'dart:async';
 
-import '../services/auth_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../models/task_item.dart';
+import '../models/user_profile.dart';
 import '../services/task_service.dart';
+import '../services/user_service.dart';
 import '../utils/theme.dart';
 import '../utils/ui.dart';
 import '../widgets/progress_ring.dart';
@@ -28,12 +30,15 @@ class HomeDashboardScreen extends StatefulWidget {
 
 class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   final _tasks = TaskService();
+  final _userService = UserService();
   late final Stream<List<TaskItem>> _stream;
+  late final Stream<UserProfile> _profileStream;
 
   @override
   void initState() {
     super.initState();
     _stream = _tasks.watchTasks();
+    _profileStream = _userService.watchProfile();
   }
 
   void _toggle(TaskItem task, bool completed) {
@@ -65,7 +70,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     return 'Good evening';
   }
 
-  String _getFirstName() {
+  String _getFirstName(UserProfile? profile) {
+    final profileName = profile?.displayName.trim();
+    if (profileName != null && profileName.isNotEmpty) {
+      return profileName.split(' ').first;
+    }
     final user = FirebaseAuth.instance.currentUser;
     final displayName = user?.displayName?.trim();
     if (displayName != null && displayName.isNotEmpty) {
@@ -209,14 +218,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  '${_getGreeting()}, ${_getFirstName()}!',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.3,
-                                    color: TaskMateColors.onSurface,
-                                  ),
+                                StreamBuilder<UserProfile>(
+                                  stream: _profileStream,
+                                  builder: (context, profileSnap) {
+                                    return Text(
+                                      '${_getGreeting()}, ${_getFirstName(profileSnap.data)}!',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.3,
+                                        color: TaskMateColors.onSurface,
+                                      ),
+                                    );
+                                  },
                                 ),
                                 const SizedBox(height: 4),
                                 Text(

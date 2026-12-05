@@ -1,169 +1,94 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../models/task_item.dart';
-import 'auth_service.dart';
 import 'storage_service.dart';
 
-/// In-memory mock task repository for UI preview and standalone use.
+/// Create / read / update / delete operations for the signed-in student's
+/// tasks in Cloud Firestore (collection: `tasks`).
 class TaskService {
   TaskService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
     StorageService? storage,
-  }) : _storage = storage ?? StorageService();
+  })  : _db = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance,
+        _storage = storage ?? StorageService();
 
+  final FirebaseFirestore _db;
+  final FirebaseAuth _auth;
   final StorageService _storage;
 
-  static final List<TaskItem> _tasks = _initialTasks();
-  static final StreamController<List<TaskItem>> _streamController =
-      StreamController<List<TaskItem>>.broadcast();
+  CollectionReference<Map<String, dynamic>> get _col => _db.collection('tasks');
 
-  static List<TaskItem> _initialTasks() {
-    final now = DateTime.now();
-    return [
-      TaskItem(
-        id: 'tsk_1',
-        userId: 'USR-94821038',
-        title: 'Mobile App Project Submission',
-        description: 'Complete Stitch UI integration, add responsive layout and prepare APK demo.',
-        subject: 'Mobile Development',
-        category: 'Project',
-        status: 'In Progress',
-        dueDate: now.add(const Duration(hours: 18)),
-        isCompleted: false,
-        createdAt: now.subtract(const Duration(days: 3)),
-        attachmentName: 'Project_Specification.pdf',
-        attachmentUrl: 'https://example.com/spec.pdf',
-      ),
-      TaskItem(
-        id: 'tsk_2',
-        userId: 'USR-94821038',
-        title: 'Database Schema 3NF Normalization',
-        description: 'Normalize relations up to BCNF and write SQL migration script.',
-        subject: 'Database Systems',
-        category: 'Assignment',
-        status: 'Pending',
-        dueDate: now.add(const Duration(days: 2)),
-        isCompleted: false,
-        createdAt: now.subtract(const Duration(days: 2)),
-      ),
-      TaskItem(
-        id: 'tsk_3',
-        userId: 'USR-94821038',
-        title: 'Linear Algebra Quiz 4 Preparation',
-        description: 'Eigenvalues, eigenvectors, and matrix diagonalization review.',
-        subject: 'Mathematics',
-        category: 'Quiz',
-        status: 'Pending',
-        dueDate: now.add(const Duration(days: 4)),
-        isCompleted: false,
-        createdAt: now.subtract(const Duration(days: 1)),
-      ),
-      TaskItem(
-        id: 'tsk_4',
-        userId: 'USR-94821038',
-        title: 'Computer Networks Packet Trace Lab',
-        description: 'Wireshark TCP handshake analysis and report.',
-        subject: 'Networking',
-        category: 'Assignment',
-        status: 'Pending',
-        dueDate: now.subtract(const Duration(days: 1)), // Overdue
-        isCompleted: false,
-        createdAt: now.subtract(const Duration(days: 5)),
-      ),
-      TaskItem(
-        id: 'tsk_5',
-        userId: 'USR-94821038',
-        title: 'Software Engineering Term Paper',
-        description: 'Agile vs Waterfall comparative case study.',
-        subject: 'Software Engineering',
-        category: 'Project',
-        status: 'Completed',
-        dueDate: now.subtract(const Duration(days: 2)),
-        isCompleted: true,
-        createdAt: now.subtract(const Duration(days: 7)),
-      ),
-    ];
+  String get _uid {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Not signed in.');
+    return user.uid;
   }
 
-  String newId() => 'tsk_${DateTime.now().millisecondsSinceEpoch}';
+  /// Creates a new document id without writing anything yet. Needed so an
+  /// attachment can be uploaded under the task's id before the task is saved.
+  String newId() => _col.doc().id;
 
-  String get currentUserId => AuthService.instance.currentUser?.uid ?? 'USR-94821038';
+  String get currentUserId => _uid;
 
-  Stream<List<TaskItem>> watchTasks() async* {
-    yield _sortedTasks();
-    yield* _streamController.stream.map((_) => _sortedTasks());
+  /// Real-time stream of the current user's tasks, soonest deadline first.
+  /// Sorting happens on the device so no composite Firestore index is needed.
+  Stream<List<TaskItem>> watchTasks() {
+    return _col.where('userId', isEqualTo: _uid).snapshots().map((snapshot) {
+      final tasks = snapshot.docs.map(TaskItem.fromDoc).toList();
+      tasks.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+      return tasks;
+    });
   }
 
-  Stream<TaskItem?> watchTask(String id) async* {
-    yield _findTask(id);
-    yield* _streamController.stream.map((_) => _findTask(id));
+  Stream<TaskItem?> watchTask(String id) {
+    return _col
+        .doc(id)
+        .snapshots()
+        .map((doc) => doc.exists ? TaskItem.fromDoc(doc) : null);
   }
 
-  List<TaskItem> _sortedTasks() {
-    final list = List<TaskItem>.from(_tasks);
-    list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    return list;
+  Future<void> addTask(TaskItem task) {
+    return _col.doc(task.id).set({
+      ...task.toFirestore(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
-  TaskItem? _findTask(String id) {
-    try {
-      return _tasks.firstWhere((t) => t.id == id);
-    } catch (_) {
-      return null;
+  Future<void> updateTask(TaskItem task) {
+    return _col.doc(task.id).update({
+      ...task.toFirestore(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> setCompleted(String id, bool completed) {
+    return _col.doc(id).update({
+      'isCompleted': completed,
+      'status': completed ? 'Completed' : 'Pending',
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> setStatus(String id, String status) {
+    final completed = status == 'Completed';
+    return _col.doc(id).update({
+      'status': status,
+      'isCompleted': completed,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> deleteTask(TaskItem task) {
+    final path = task.attachmentPath;
+    if (path != null && path.isNotEmpty) {
+      unawaited(_storage.delete(path).catchError((Object _) {}));
     }
-  }
-
-  void _notify() {
-    _streamController.add(_sortedTasks());
-  }
-
-  Future<void> addTask(TaskItem task) async {
-    _tasks.removeWhere((t) => t.id == task.id);
-    _tasks.add(task);
-    _notify();
-  }
-
-  Future<void> updateTask(TaskItem task) async {
-    final index = _tasks.indexWhere((t) => t.id == task.id);
-    if (index >= 0) {
-      _tasks[index] = task;
-    } else {
-      _tasks.add(task);
-    }
-    _notify();
-  }
-
-  Future<void> setCompleted(String id, bool completed) async {
-    final index = _tasks.indexWhere((t) => t.id == id);
-    if (index >= 0) {
-      final existing = _tasks[index];
-      _tasks[index] = existing.copyWith(
-        isCompleted: completed,
-        status: completed ? 'Completed' : 'Pending',
-        updatedAt: DateTime.now(),
-      );
-      _notify();
-    }
-  }
-
-  Future<void> setStatus(String id, String status) async {
-    final index = _tasks.indexWhere((t) => t.id == id);
-    if (index >= 0) {
-      final existing = _tasks[index];
-      final completed = status == 'Completed';
-      _tasks[index] = existing.copyWith(
-        status: status,
-        isCompleted: completed,
-        updatedAt: DateTime.now(),
-      );
-      _notify();
-    }
-  }
-
-  Future<void> deleteTask(TaskItem task) async {
-    _tasks.removeWhere((t) => t.id == task.id);
-    if (task.attachmentPath != null) {
-      unawaited(_storage.delete(task.attachmentPath!).catchError((_) {}));
-    }
-    _notify();
+    return _col.doc(task.id).delete();
   }
 }

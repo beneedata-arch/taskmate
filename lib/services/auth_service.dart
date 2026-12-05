@@ -1,66 +1,41 @@
 import 'dart:async';
 
-/// Student user representation for UI view.
-class AppUser {
-  const AppUser({
-    required this.uid,
-    this.email,
-    this.displayName,
-  });
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
-  final String uid;
-  final String? email;
-  final String? displayName;
-}
+import 'user_service.dart';
 
-/// Compatibility alias so any existing User references work seamlessly.
-typedef User = AppUser;
-
-/// Compatibility shim for FirebaseAuth.instance so screens calling
-/// FirebaseAuth.instance.currentUser continue to work without Firebase.
-class FirebaseAuth {
-  FirebaseAuth._();
-  static final FirebaseAuth instance = FirebaseAuth._();
-
-  AppUser? get currentUser => AuthService.instance.currentUser;
-  Stream<AppUser?> authStateChanges() => AuthService.instance.authStateChanges();
-}
-
-/// Authentication service for the standalone UI mode.
+/// Email/password authentication through Firebase Authentication.
 class AuthService {
-  AuthService();
+  AuthService({FirebaseAuth? auth, FirebaseFirestore? firestore})
+      : _auth = auth ?? FirebaseAuth.instance,
+        _db = firestore ?? FirebaseFirestore.instance;
 
-  static final AuthService instance = AuthService();
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _db;
 
-  static AppUser? _currentUser = const AppUser(
-    uid: 'USR-94821038',
-    email: 'alex.student@university.edu',
-    displayName: 'Alex Student',
-  );
+  User? get currentUser => _auth.currentUser;
 
-  static final StreamController<AppUser?> _authController =
-      StreamController<AppUser?>.broadcast();
+  Future<void> signIn({
+    required String email,
+    required String password,
+    bool keepSynced = true,
+  }) async {
+    if (kIsWeb) {
+      try {
+        await _auth.setPersistence(
+          keepSynced ? Persistence.LOCAL : Persistence.SESSION,
+        );
+      } catch (_) {}
+    }
 
-  AppUser? get currentUser => _currentUser;
-
-  Stream<AppUser?> authStateChanges() async* {
-    yield _currentUser;
-    yield* _authController.stream;
-  }
-
-  Future<void> signIn({required String email, required String password}) async {
-    final cleanEmail = email.trim().isEmpty ? 'alex.student@university.edu' : email.trim();
-    final name = cleanEmail.contains('@')
-        ? cleanEmail.split('@').first
-        : 'Student';
-    final displayName = name[0].toUpperCase() + (name.length > 1 ? name.substring(1) : '');
-
-    _currentUser = AppUser(
-      uid: 'USR-94821038',
-      email: cleanEmail,
-      displayName: displayName,
+    await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
     );
-    _authController.add(_currentUser);
+
+    await UserService(firestore: _db, auth: _auth).ensureProfileExists();
   }
 
   Future<void> register({
@@ -68,27 +43,64 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    final cleanName = name.trim().isEmpty ? 'Alex Student' : name.trim();
-    final cleanEmail = email.trim().isEmpty ? 'alex.student@university.edu' : email.trim();
-
-    _currentUser = AppUser(
-      uid: 'USR-94821038',
-      email: cleanEmail,
-      displayName: cleanName,
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
     );
-    _authController.add(_currentUser);
+    final user = credential.user;
+    if (user == null) return;
+
+    final displayName = name.trim();
+    if (displayName.isNotEmpty) {
+      await user.updateDisplayName(displayName);
+      await user.reload();
+    }
+
+    await _db.collection('users').doc(user.uid).set({
+      'name': displayName,
+      'email': user.email ?? email.trim(),
+      'program': '',
+      'academicTrack': '',
+      'classYear': '',
+      'semester': '',
+      'pushNotifications': true,
+      'emailWarnings': true,
+      'readAlertIds': <String>[],
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
-  Future<void> sendPasswordReset(String email) async {
-    // Simulated password reset
+  Future<void> sendPasswordReset(String email) {
+    return _auth.sendPasswordResetEmail(email: email.trim());
   }
 
-  Future<void> signOut() async {
-    _currentUser = null;
-    _authController.add(null);
-  }
+  Future<void> signOut() => _auth.signOut();
 
+  /// Converts Firebase error codes into short, readable messages.
   static String friendlyError(Object error) {
-    return error.toString();
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'invalid-email':
+          return 'That email address is not valid.';
+        case 'user-disabled':
+          return 'This account has been disabled.';
+        case 'user-not-found':
+        case 'wrong-password':
+        case 'invalid-credential':
+          return 'Incorrect email or password.';
+        case 'email-already-in-use':
+          return 'An account with this email already exists.';
+        case 'weak-password':
+          return 'Password is too weak. Use at least 6 characters.';
+        case 'network-request-failed':
+          return 'No internet connection. Please try again.';
+        case 'too-many-requests':
+          return 'Too many attempts. Please wait and try again.';
+        default:
+          return error.message ?? 'Authentication failed (${error.code}).';
+      }
+    }
+    return 'Something went wrong. Please try again.';
   }
 }

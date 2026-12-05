@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -45,8 +48,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     showMessage('Task deleted');
   }
 
-  Future<void> _openAttachment(String url) async {
+  Future<void> _openAttachment(TaskItem task) async {
+    final url = task.attachmentUrl;
+    if (url == null || url.isEmpty) return;
     try {
+      if (!kIsWeb && url.startsWith('data:')) {
+        final comma = url.indexOf(',');
+        if (comma > 0) {
+          final bytes = base64Decode(url.substring(comma + 1));
+          final safeName = (task.attachmentName ?? 'attachment')
+              .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+          final tempFile = File('${Directory.systemTemp.path}/$safeName');
+          await tempFile.writeAsBytes(bytes, flush: true);
+          final opened = await launchUrl(
+            Uri.file(tempFile.path),
+            mode: LaunchMode.externalApplication,
+          );
+          if (!opened) showMessage('No app found to open this attachment.');
+          return;
+        }
+      }
       final opened = await launchUrl(
         Uri.parse(url),
         mode: LaunchMode.externalApplication,
@@ -703,7 +724,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 size: 20,
                                 color: TaskMateColors.primary,
                               ),
-                              onPressed: () => _openAttachment(task.attachmentUrl!),
+                              onPressed: () => _openAttachment(task),
                             ),
                           ],
                         ),

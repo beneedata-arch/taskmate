@@ -1,14 +1,1 @@
-{
-  "firestore": {
-    "rules": "firestore.rules"
-  },
-  "storage": {
-    "rules": "storage.rules"
-  },
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "default"
-    }
-  ]
-}
+{"firestore":{"rules":"firestore.rules"},"storage":{"rules":"storage.rules"},"functions":[{"source":"functions","codebase":"default"}],"flutter":{"platforms":{"android":{"default":{"projectId":"taskmate-e517f","appId":"1:1028328137902:android:854fd16ea3dbbcf1b2b93f","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"taskmate-e517f","configurations":{"android":"1:1028328137902:android:854fd16ea3dbbcf1b2b93f","web":"1:1028328137902:web:677cbbd8c03420c0b2b93f"}}}}}}

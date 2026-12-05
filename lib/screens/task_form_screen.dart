@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import '../services/auth_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -37,24 +39,19 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   String? _url;
   String? _path;
   String? _name;
+  String? _originalPath;
 
   // Newly picked file
   PlatformFile? _picked;
 
   bool get _isEditing => widget.task != null;
 
-  final List<String> _courseSuggestions = [
-    'CS 301 - Database Systems',
-    'SWE 410 - Mobile Dev',
-    'SEC 402 - Cyber Security',
-    'MATH 220 - Applied Algebra',
-    'BIO 105 - Cellular Biology',
-    'ENG 204 - Academic Rhetoric',
-  ];
+  late final Stream<List<TaskItem>> _tasksStream;
 
   @override
   void initState() {
     super.initState();
+    _tasksStream = _tasks.watchTasks();
     final task = widget.task;
     if (task != null) {
       _titleCtrl.text = task.title;
@@ -67,6 +64,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       _due = task.dueDate;
       _url = task.attachmentUrl;
       _path = task.attachmentPath;
+      _originalPath = task.attachmentPath;
       _name = task.attachmentName;
     } else {
       final tomorrow = DateTime.now().add(const Duration(days: 1));
@@ -134,12 +132,13 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'txt'],
+        withData: kIsWeb,
       );
       if (result == null || result.files.isEmpty) return;
       final file = result.files.first;
 
-      if (file.size > 25 * 1024 * 1024) {
-        showMessage('File is larger than 25 MB.');
+      if (file.size > StorageService.maxBytes) {
+        showMessage('File is larger than 5 MB.');
         return;
       }
 
@@ -168,15 +167,26 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       String? attachmentPath = _path;
       String? attachmentName = _name;
 
-      if (_picked != null && _picked!.path != null) {
-        final uploaded = await _storage.upload(
-          taskId: taskId,
-          file: File(_picked!.path!),
-          fileName: _picked!.name,
-        );
-        attachmentUrl = uploaded.url;
-        attachmentPath = uploaded.path;
-        attachmentName = uploaded.name;
+      if (_picked != null) {
+        if (kIsWeb && _picked!.bytes != null) {
+          final uploaded = await _storage.upload(
+            taskId: taskId,
+            bytes: _picked!.bytes,
+            fileName: _picked!.name,
+          );
+          attachmentUrl = uploaded.url;
+          attachmentPath = uploaded.path;
+          attachmentName = uploaded.name;
+        } else if (!kIsWeb && _picked!.path != null) {
+          final uploaded = await _storage.upload(
+            taskId: taskId,
+            file: File(_picked!.path!),
+            fileName: _picked!.name,
+          );
+          attachmentUrl = uploaded.url;
+          attachmentPath = uploaded.path;
+          attachmentName = uploaded.name;
+        }
       }
 
       final item = TaskItem(
@@ -195,11 +205,24 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       );
 
       if (_isEditing) {
-        await _tasks.updateTask(item);
-        showMessage('Task updated!', isSuccess: true);
+        try {
+          await _tasks.updateTask(item).timeout(const Duration(seconds: 10));
+          showMessage('Task updated!', isSuccess: true);
+        } on TimeoutException {
+          showMessage('Saved offline. Will sync to Firebase when online.', isSuccess: true);
+        }
+        if (_originalPath != null &&
+            _originalPath!.isNotEmpty &&
+            _originalPath != attachmentPath) {
+          unawaited(_storage.delete(_originalPath!).catchError((Object _) {}));
+        }
       } else {
-        await _tasks.addTask(item);
-        showMessage('Task created successfully!', isSuccess: true);
+        try {
+          await _tasks.addTask(item).timeout(const Duration(seconds: 10));
+          showMessage('Task created successfully!', isSuccess: true);
+        } on TimeoutException {
+          showMessage('Saved offline. Will sync to Firebase when online.', isSuccess: true);
+        }
       }
 
       if (mounted) Navigator.of(context).pop();
@@ -213,8 +236,14 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
-    final studentName = user?.displayName ?? 'Emma Keller';
-    final taskIdPreview = widget.task?.id.substring(0, 6).toUpperCase() ?? 'TSK-NEW';
+    final displayName = user?.displayName?.trim() ?? '';
+    final studentName = displayName.isNotEmpty
+        ? displayName
+        : (user?.email ?? 'Student');
+    final rawId = widget.task?.id;
+    final taskIdPreview = rawId == null
+        ? 'NEW'
+        : (rawId.length > 6 ? rawId.substring(0, 6).toUpperCase() : rawId.toUpperCase());
 
     return Scaffold(
       backgroundColor: TaskMateColors.background,
@@ -420,11 +449,13 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _subjectCtrl,
+                        maxLength: 60,
                         textInputAction: TextInputAction.next,
                         style: GoogleFonts.plusJakartaSans(fontSize: 14),
                         decoration: const InputDecoration(
-                          hintText: 'e.g. CS 301 - Database Systems',
+                          hintText: 'Enter course or subject name',
                           prefixIcon: Icon(Icons.school_outlined, size: 20),
+                          counterText: '',
                         ),
                         validator: (v) {
                           if ((v ?? '').trim().isEmpty) {
@@ -433,34 +464,51 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 10),
-
-                      // Suggestion Chips
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _courseSuggestions.map((course) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ActionChip(
-                                label: Text(
-                                  course.split(' - ').first,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                backgroundColor: TaskMateColors.surfaceContainer,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(9999),
-                                ),
-                                onPressed: () {
-                                  setState(() => _subjectCtrl.text = course);
-                                },
+                      StreamBuilder<List<TaskItem>>(
+                        stream: _tasksStream,
+                        builder: (context, snapshot) {
+                          final userSubjects = (snapshot.data ?? const <TaskItem>[])
+                              .map((t) => t.subject.trim())
+                              .where((s) => s.isNotEmpty)
+                              .toSet()
+                              .toList()
+                            ..sort();
+                          if (userSubjects.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: userSubjects.map((course) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ActionChip(
+                                      label: Text(
+                                        course,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      backgroundColor:
+                                          TaskMateColors.surfaceContainer,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(9999),
+                                      ),
+                                      onPressed: () {
+                                        setState(
+                                            () => _subjectCtrl.text = course);
+                                      },
+                                    ),
+                                  );
+                                }).toList(),
                               ),
-                            );
-                          }).toList(),
-                        ),
+                            ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 16),
 
@@ -541,13 +589,13 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                           Row(
                             children: [
                               const Icon(
-                                Icons.event_available_rounded,
+                                Icons.schedule_rounded,
                                 size: 14,
                                 color: TaskMateColors.primary,
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                'Fall Term',
+                                'Schedule',
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -674,10 +722,12 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                       TextFormField(
                         controller: _descCtrl,
                         maxLines: 4,
+                        maxLength: 1000,
                         style: GoogleFonts.plusJakartaSans(fontSize: 14),
                         decoration: const InputDecoration(
                           hintText:
                               'Enter detailed task instructions, rubric notes, team members or lecture references...',
+                          counterText: '',
                         ),
                       ),
                     ],
@@ -781,7 +831,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'PDF, DOCX, PNG up to 25MB',
+                                'PDF, DOC, DOCX, PNG, JPG, TXT up to 5 MB',
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11,
                                   color: TaskMateColors.onSurfaceVariant,

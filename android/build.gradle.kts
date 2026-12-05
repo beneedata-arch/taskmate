@@ -19,6 +19,26 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+subprojects {
+    val configureAndroid = {
+        val android = project.extensions.findByName("android")
+        if (android != null) {
+            for (method in android.javaClass.methods) {
+                if (method.name == "compileSdkVersion" && method.parameterCount == 1 && method.parameterTypes[0] == Int::class.javaPrimitiveType) {
+                    try { method.invoke(android, 36) } catch (_: Throwable) {}
+                } else if (method.name == "setCompileSdk" && method.parameterCount == 1) {
+                    try { method.invoke(android, 36) } catch (_: Throwable) {}
+                }
+            }
+        }
+    }
+    if (state.executed) {
+        configureAndroid()
+    } else {
+        afterEvaluate { configureAndroid() }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
