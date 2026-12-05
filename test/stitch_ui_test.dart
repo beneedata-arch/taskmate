@@ -20,7 +20,7 @@ void main() {
       );
 
       expect(find.byType(TaskMateLogo), findsOneWidget);
-      expect(find.byIcon(Icons.auto_stories_rounded), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
       expect(find.byIcon(Icons.eco_rounded), findsOneWidget);
     });
 

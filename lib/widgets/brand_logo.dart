@@ -23,28 +23,22 @@ class TaskMateLogo extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF386440),
-                  TaskMateColors.primary,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(size * 0.28),
+              borderRadius: BorderRadius.circular(size * 0.24),
               boxShadow: [
                 BoxShadow(
-                  color: TaskMateColors.primary.withValues(alpha: 0.25),
+                  color: TaskMateColors.primary.withValues(alpha: 0.2),
                   blurRadius: size * 0.25,
                   offset: Offset(0, size * 0.1),
                 ),
               ],
             ),
-            child: Center(
-              child: Icon(
-                Icons.auto_stories_rounded,
-                size: size * 0.52,
-                color: Colors.white,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.24),
+              child: Image.asset(
+                'assets/images/app_logo.png',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
               ),
             ),
           ),
@@ -84,4 +78,3 @@ class TaskMateLogo extends StatelessWidget {
     );
   }
 }
-
